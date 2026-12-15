@@ -41,17 +41,23 @@ combine_tables <- function(table_name, model, workspaces, namespace) {
       #warning("table ", table_name, " not present in workspace ", x)
       return(NULL)
     }
-  }) %>% bind_rows()
+  }) %>% bind_rows() %>%
+    distinct() # check for duplicate rows
 }
 
 
 # create experiment table
 experiment_table <- function(table_list) {
   experiment_tables <- names(table_list)[grepl("^experiment", names(table_list))]
+  experiment_tables <- experiment_tables[!grepl("_set$", experiment_tables)]
   lapply(experiment_tables, function(t) {
     if ("rna_sample_type" %in% names(table_list[[t]])) {
       table_list[[t]] <- table_list[[t]] %>%
         filter((!rna_sample_type %in% "isogenic_cell_line"))
+    }
+    if ("proteomics_sample_type" %in% names(table_list[[t]])) {
+      table_list[[t]] <- table_list[[t]] %>%
+        filter((proteomics_sample_type %in% "GREGoR_sample"))
     }
     table_list[[t]] %>%
       select(id_in_table = paste0(t, "_id"), analyte_id) %>%
@@ -102,6 +108,7 @@ aligned_table <- function(table_list) {
         left_join(table_list[[experiment_table]]) %>%
         select(id_in_table, !!experiment_id, analyte_id,
                aligned_file, aligned_index_file) %>%
+        filter(!is.na(analyte_id)) %>% # remove isogenic cell lines and other controls
         left_join(table_list[["analyte"]]) %>%
         select(id_in_table, participant_id, 
                aligned_file, aligned_index_file) %>%
